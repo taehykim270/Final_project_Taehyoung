@@ -1,0 +1,22 @@
+# Environments
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Caches
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# Regenerated outputs (rebuilt by `make all`)
+results/raw/*
+results/tables/*
+results/figures/*
+!results/**/.gitkeep
+
+# Third-party PDFs
+docs/*.pdf

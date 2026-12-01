@@ -1,0 +1,9 @@
+# Direct dependencies. Tested with Python 3.14.7 on macOS (Apple Silicon).
+# Exact versions used are in requirements-lock.txt.
+numpy>=2.0
+scipy>=1.13
+scikit-learn>=1.6
+pandas>=2.2
+matplotlib>=3.9
+threadpoolctl>=3.5
+pytest>=8.0

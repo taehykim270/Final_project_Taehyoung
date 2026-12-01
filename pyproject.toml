@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sklearn-emeans"
+version = "0.1.0.dev0"
+description = "e-means (EMA mini-batch k-means) as a NumPy-only, scikit-learn compatible estimator"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "scikit-learn>=1.6",
+]
+
+[project.optional-dependencies]
+faiss = ["faiss-cpu>=1.16"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

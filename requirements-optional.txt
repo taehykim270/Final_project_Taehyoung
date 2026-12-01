@@ -1,0 +1,4 @@
+# Optional: the FAISS reference implementation (faiss.contrib.e_means.NumpyEmeans),
+# used only by the cross-check tests and as an extra benchmark arm.
+# EMeans itself does not need it. Tests that need it are skipped when absent.
+faiss-cpu>=1.16
