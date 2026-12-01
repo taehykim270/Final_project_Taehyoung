@@ -1,149 +1,136 @@
 # e-means: algorithm specification
 
-What this package implements, checked against two sources:
+This file specifies the algorithm this package implements. It was checked against two sources:
 
 - **Paper**: Bessa et al., *e-means: outperforming k-means (in one-tenth the epochs)*,
-  arXiv:2611.09501v1 (Algorithm 1, §3, Table 2, Appendices C, D.2, H).
-- **Source**: `faiss.contrib.e_means` in `faiss-cpu==1.16.0` (MIT license), files `base.py`
-  (recipe, schedule, lifecycle) and `e_means.py` (`NumpyEmeans`, the FP32 NumPy reference).
+  arXiv:2611.09501v1.
+- **Source**: `faiss.contrib.e_means` in `faiss-cpu==1.16.0` (MIT license), mainly `base.py`
+  and `e_means.py` (`NumpyEmeans`).
 
-Where the two disagree, this package follows the **source** (the maintained, shipped recipe,
-called `canonical_v1` in the code). Each difference is listed in §7 and recorded in
+Where they disagree, we follow the source (§6). Each choice is logged in
 [DECISIONS.md](DECISIONS.md).
 
-Notation: `n` points `x_i ∈ R^d`, `k` clusters, `T` epochs (one epoch = one pass over all `n`
-points), batch size `B`, step `α = 1 − γ` (γ is the EMA decay).
+**Notation.** `n` points in `R^d`, `k` clusters, `T` epochs (passes over the data), batch size
+`B`, step size `α`.
 
 ---
 
-## 1. State
+## 1. Idea
 
-Each cluster `j` keeps an EMA **mass** `N_j > 0` and an EMA **sum** `S_j ∈ R^d`. The centroid is
-read off as `c_j = S_j / N_j` (paper Eq. 4). The source stores `(N_j, c_j)` instead of `(N_j, S_j)`,
-which is algebraically equivalent; this package does the same.
+Each cluster `j` keeps an exponential moving average (EMA) of the **count** `N_j` and the
+**sum** `S_j` of the points assigned to it. Its centroid is `c_j = S_j / N_j`. For each batch,
+with `n_j` and `s_j` the count and sum of the batch points assigned to `j`:
 
-## 2. Hyperparameters from scaling laws
+```
+N_j <- (1 - α) N_j + α n_j
+S_j <- (1 - α) S_j + α s_j
+```
 
-The user sets only `k` and `T`. `B` and `α0` come from log-linear laws fitted by the authors.
+## 2. Hyperparameters
 
-**Batch law** (paper Eq. 7): `B_raw = C_B · k^0.134749 · n^0.876473 · T^0.813344`
+The user chooses only `k` and `T`. The batch size and initial step come from scaling laws.
 
-| law | `C_B` | used when (source default `batch_law="auto"`) |
+**Batch size.** `B_raw = C · k^0.134749 · n^0.876473 · T^0.813344`, with
+
+| law | `C` | used when |
 |---|---|---|
 | throughput | 0.035134 | `d > 16` |
-| quality | 0.00439175 (= throughput / 8) | `d ≤ 16` |
+| quality | 0.00439175 (throughput / 8) | `d ≤ 16` |
 
-Then `B = round_pow2(B_raw)`, where `round_pow2` rounds to the nearest power of two by
-**ratio** (`low` if `v/low < high/v`, else `high`; returns 1 for `v ≤ 1`). Caps:
+`B_raw` is rounded to the nearest power of two (measured by ratio), then capped at
+`round_pow2(n/2)` (throughput) or `n // 2` (quality), and finally clipped to `[1, n]`.
 
-- throughput: `B = min(B, round_pow2(n/2))`
-- quality: `B = min(B, n // 2)`
-- both: `B = max(1, min(B, n))`
+**Initial step.** `α0 = 0.8244 · k^−0.4617 · B^0.9003 · n^−0.4498 · T^−0.1057`, clipped to
+`[1e−4, 1]`.
 
-**Step law** (paper Eq. 6), evaluated at the resolved `B`:
-
-`α0 = clip(0.8244 · k^−0.4617 · B^0.9003 · n^−0.4498 · T^−0.1057, 1e−4, 1)`
-
-## 3. Schedule
-
-Steps per epoch `= ceil(n / B)` (the last, smaller batch of each epoch is **kept**).
-Total steps `M = T · ceil(n / B)` for integer `T`. For step `t = 0, …, M−1` (paper Eq. 5):
-
-`α(t) = α0 · (ε + (1 − ε) · ½ (1 + cos(π t / M))),   ε = 0.1`
-
-So `α(0) = α0` and `α` approaches `0.1 · α0` at the end.
-
-## 4. Training loop
+**Schedule.** Each epoch has `ceil(n/B)` batches (the last one may be smaller), so there are
+`M = T · ceil(n/B)` updates in total. At update `t = 0, …, M−1`:
 
 ```
-init:   c_j  <- k distinct rows of X chosen at random           (Alg. 1 line 1)
-        N_j  <- 2^-16 for all j                                  (source; paper: 1e-10)
-        t    <- 0
-for epoch e = 0 .. T-1:
-    order <- fresh random permutation of 0..n-1
-    for each consecutive slice b of `order` of length B (last may be shorter):
-        α <- α(t)                                                (Eq. 5)
-        a(x) <- argmin_j ||x - c_j||^2  for x in batch           (current centroids)
-        n_j <- #{x in batch : a(x) = j};  s_j <- sum of those x
-        if e is the last epoch:
-            P_j += n_j;  Q_j += s_j;  record labels a(x)         (for finalization)
-        N_j <- (1 - α) N_j                     for ALL j
-        for j with n_j > 0:                                      (Eq. 2, rewritten)
-            N_new <- N_j + α n_j
-            c_j   <- c_j + (α n_j / N_new) (s_j / n_j - c_j)
-            N_j   <- N_new
-        if (t + 1) mod 5 == 0:  revive dead clusters (§5)
-        t <- t + 1
-finalize: c_j <- Q_j / P_j for j with P_j > 0; other c_j unchanged   (Alg. 1 line 11)
-return  c, last-epoch labels
+α(t) = α0 · (0.1 + 0.9 · (1 + cos(π t / M)) / 2)
 ```
 
-Why the rewritten update equals Eq. 2: with `S_j = N_j c_j`,
-`S_new / N_new = ((1−α) S_j + α s_j) / ((1−α) N_j + α n_j)`, which expands to the line above.
-For clusters with `n_j = 0`, both `S_j` and `N_j` shrink by `1−α`, so `c_j` is unchanged.
+so `α` decays from `α0` to about `0.1 · α0`.
 
-When `α = 1` the source sets `N_new = n_j` and `c_j = s_j / n_j` directly (avoids round-off).
+## 3. Training loop
 
-## 5. Dead-cluster revival (paper App. H.1, source `_choose_splits`, `_apply_splits`)
+```
+c   <- k distinct random rows of X;  N_j <- 2^-16 for all j
+for each epoch:
+    shuffle the data
+    for each batch:
+        assign each point to its nearest centroid
+        update N and S (or equivalently N and c) as in §1
+        in the last epoch only: record each point's label and accumulate
+            per-cluster counts and sums
+        after every 5th update: revive dead clusters (§4)
+finalize: replace each centroid by the mean of its points in the last epoch
+          (clusters with no points in the last epoch keep their centroid)
+return centroids and last-epoch labels
+```
+
+A cluster that receives no points in a batch keeps its centroid; only its count decays.
+
+**Lloyd as a special case.** With `B = n`, a constant `α = 1` and no revival, every update
+sets each centroid to the mean of its assigned points, which is exactly one Lloyd iteration.
+
+## 4. Dead-cluster revival
 
 Every 5 updates:
 
-1. Threshold `θ = τ · (Σ_i N_i) / k`, with `τ = 0.1`. **Source default: `τ = 0` (revival off) when
-   `d ≤ 2`.**
-2. Dead set `D = {j : N_j < θ}`. Donor candidates `L = {j : N_j ≥ θ and N_j > 0}`.
-3. `m = min(|D|, |L|)`. If `m = 0`, stop.
-4. Draw `m` donors from `L` **without replacement, with probability ∝ N_j** (source: Gumbel
-   top-m, keys `log N_j − log(−log U_j)`, `U_j ~ Uniform(0,1)`, take the `m` largest keys in
-   descending order). Targets are the first `m` dead clusters by index.
-5. For each (donor `j'`, target `j`), with `σ = [+1, −1, +1, −1, …] ∈ R^d` and `δ = 1e−4`:
-   - `c_j' <- c_j' ⊙ (1 − δσ)`, `c_j <- c_j' ⊙ (1 + δσ)` (both computed from the old `c_j'`)
-   - if the two children are identical (e.g. `c_j' = 0`), move the child's first coordinate
-     to the next representable float
-   - `N_j' <- N_j' / 2`, `N_j <- N_j' / 2` (both get half of the old donor mass)
+1. A cluster is **dead** if `N_j < τ · mean(N)`, with `τ = 0.1`. (The source turns revival off
+   when `d ≤ 2`.)
+2. Pair each dead cluster with a live **donor**. Donors are drawn without replacement with
+   probability proportional to `N_j`.
+3. **Split** the donor: with `σ = (+1, −1, +1, …)` and `δ = 1e−4`,
+   `c_donor <- c ⊙ (1 − δσ)` and `c_dead <- c ⊙ (1 + δσ)`, where `c` is the donor's old centroid.
+   Each gets half of the donor's count.
 
-The split is **multiplicative**: each coordinate of the donor centroid is scaled by `1 ± δ`.
+The split is **multiplicative**, so its size depends on where the origin is (§7).
 
-## 6. Outputs
+## 5. Outputs
 
-- **Centroids**: last-epoch means (`Q_j / P_j`). The last-epoch assignments were made with
-  centroids that were still moving, so this is not a Lloyd step on the final centroids.
-  Clusters never assigned in the last epoch keep their EMA centroid.
-- **Labels**: the last-epoch assignments. They are not necessarily the nearest final centroid
-  for each point (source README says so explicitly; computing exact labels costs one more
-  pass).
-- The paper's alternative "slow-EMA" finalization (App. I), aimed at held-out error, is not in
-  `NumpyEmeans` and is out of scope here.
+- **Centroids**: the last-epoch means (§3).
+- **Labels**: the last-epoch assignments. The centroids were still moving during that epoch,
+  so a label is not always the nearest final centroid. Exact labels would cost one more pass.
 
-Lloyd as a special case: with `B = n`, `α = 1` at every step (no cosine schedule) and revival
-off, each update sets `c_j` to the mean of the points assigned to it, which is exactly one
-Lloyd iteration (also confirmed by the authors in their OpenReview response).
+The paper also proposes a "slow-EMA" finalization for held-out error. `NumpyEmeans` does not
+implement it, and neither does this package.
 
-## 7. Paper vs source differences
+## 6. Paper vs source
 
-| # | Item | Paper | Source (`canonical_v1`) | This package |
-|---|---|---|---|---|
-| 1 | Initial mass `N_j` | `1e-10` | `2^-16` | source |
-| 2 | Split perturbation `δ` | BF16 machine epsilon (`2^-7`) | `1e-4` | source |
-| 3 | Partial last batch | dropped (`M = T⌊n/B⌋`) | kept (`M = T⌈n/B⌉`) | source |
-| 4 | When the B/8 batch law is used | `n > 2M` | `d ≤ 16` | source |
-| 5 | Revival at low `d` | always on | off for `d ≤ 2` | source |
-| 6 | Batch cap | `≤ n` | `≤ round_pow2(n/2)` (throughput), `≤ n//2` (quality) | source |
-| 7 | `α0` clamp | `min(·, 1)` | `clip(·, 1e-4, 1)` | source |
-| 8 | Law coefficients | Table 2, rounded (0.824, −0.46, …) | refitted, more digits (0.8244, −0.4617, …) | source |
-| 9 | Step index in schedule | Alg. 1 increments `t` before `γ(t)`; Eq. 5 uses `t = 0..M−1` | `t = 0..M−1` | source (agrees with Eq. 5) |
-| 10 | Default epochs | not stated (experiments use 1–25) | `nepochs=5` | 5 |
+| Item | Paper | Source (followed here) |
+|---|---|---|
+| Initial count `N_j` | `1e-10` | `2^-16` |
+| Split size `δ` | `2^-7` (bfloat16 machine epsilon) | `1e-4` |
+| Last, smaller batch of an epoch | dropped | kept |
+| Smaller ("quality") batch law used when | `n > 2·10^6` | `d ≤ 16` |
+| Revival | always on | off when `d ≤ 2` |
+| Batch cap | `n` | about `n/2` |
+| `α0` range | `≤ 1` | `[1e-4, 1]` |
+| Law coefficients | rounded (Table 2) | refitted, more digits |
+| Default epochs | not stated | 5 |
 
-The source comments justify #4 and #5 with their own experiments (30,000 synthetic
-configurations with `n ∈ [1e5, 1e6]` and `k ∈ [10, 1e4]` for #4; 2-D corpora for #5).
+According to comments in the source, the low-dimension rules come from the authors' own
+follow-up experiments: about 30,000 synthetic problems with `n ∈ [1e5, 1e6]` and
+`k ∈ [10, 1e4]` for the batch law, and 2-D datasets for revival.
 
-## 8. Notes for testing and analysis
+## 7. Observations
 
-- **Translation dependence.** The multiplicative split (§5) depends on where the origin is:
-  a donor centroid near 0 gets an almost zero perturbation, so its two children start
-  essentially on top of each other. Shifting the data by a constant can therefore change the
-  result, unlike Lloyd. This matters for centred statistical data.
-- **Randomness.** The source uses legacy `np.random.RandomState`: the init permutation from
-  `RandomState(seed)`, epoch `e`'s order from `RandomState((seed · 1000003 + e) mod 2^32)`, and a
-  separate `RandomState(seed)` for revival draws. Matching FAISS bit for bit would require
-  copying these streams (see DECISIONS.md, D2).
-- **Precision.** The source keeps centroids and masses in FP32 and objectives in FP64.
+**Translation dependence.** Because the split is multiplicative, a donor centroid near the
+origin barely splits. Shifting the data therefore changes the result, which never happens with
+Lloyd. We tested this with the float64 reference implementation, using the same random choices
+on `X` and on `X + c` (`n = 4000`, 20 seeds per setting, shifts of 10 and 1000):
+
+- revival off: identical results in every run (now a unit test);
+- revival on: the final loss changes in 7–19 of 20 runs, usually by less than 1%. When `k`
+  equals the true number of clusters, a shift can lead to a different local optimum (loss ratio
+  0.54 to 1.66). There is no consistent direction.
+
+See D9 for the proposed fix.
+
+**Reproducing FAISS exactly.** FAISS draws the initial rows from `RandomState(seed)`, the
+shuffle of epoch `e` from `RandomState((seed · 1000003 + e) mod 2^32)`, and the revival draws
+from a separate `RandomState(seed)`. Feeding these same draws to our reference implementation
+reproduces a FAISS run: identical labels, the same number of splits, and centroids equal to
+float32 precision (FAISS computes in float32, we compute in float64).

@@ -1,70 +1,70 @@
 # Decisions
 
-Every choice that the paper or the reference source leaves open, or where this package
-deliberately departs from them. Status: **decided**, or **proposed** (to confirm when the
-relevant code is written).
+Choices the paper or the FAISS source leave open, and places where this package departs from
+them. **Decided** choices are implemented. **Proposed** ones will be confirmed when the
+estimator is written.
+
+| ID | Decision | Status |
+|---|---|---|
+| D1 | Follow the FAISS source where it differs from the paper | decided |
+| D2 | Random numbers: `random_state` → `numpy.random.Generator` | proposed |
+| D3 | Default initialization: random rows | proposed |
+| D4 | `labels_` = last-epoch labels; `inertia_` uses them | proposed |
+| D5 | float64 by default; float32 input stays float32 | proposed |
+| D6 | FAISS is an optional dependency | decided |
+| D7 | Default `n_epochs=5` | proposed |
+| D8 | Internal switches that turn e-means into Lloyd | decided |
+| D9 | Centre the data inside `fit` | proposed |
+| D10 | Integer epochs only | proposed |
 
 ---
 
-### D1. Follow the FAISS source where it differs from the paper — decided
+**D1. Follow the source.** The paper and the source differ in nine places
+([ALGORITHM.md §6](ALGORITHM.md#6-paper-vs-source)). The source is what users actually run,
+and following it lets us check our results against FAISS. The paper's values for `δ` and the
+initial count remain available as internal options.
 
-The paper (arXiv v1) and `faiss.contrib.e_means` (faiss-cpu 1.16.0) differ in ten places
-(see [ALGORITHM.md §7](ALGORITHM.md#7-paper-vs-source-differences)). The source is the
-maintained, shipped recipe and the one users actually run, and following it makes direct
-comparison with `NumpyEmeans` possible. The paper's values remain available through
-internal options where they are cheap to support (e.g. `δ`, initial mass).
+**D2. Random numbers.** scikit-learn estimators accept `random_state` as None, an int or a
+`RandomState`. Internally we use `numpy.random.Generator`: None or an int goes to
+`default_rng`, and a `RandomState` supplies one integer seed. Initialization, shuffling and
+revival each get their own stream, so turning revival off does not change the shuffles. As a
+result, the same seed does not give the same run as FAISS. Tests that compare with FAISS pass
+FAISS's own random draws to the reference implementation instead (ALGORITHM.md §7).
 
-### D2. Random number generation — proposed
+**D3. Initialization.** The default is `init="random"` (k distinct rows of `X`), as in the
+paper and the source. The paper finds that k-means++ improves the loss by only 0.1–0.2% and
+costs extra time when there are few epochs. Like `KMeans`, we also accept `"k-means++"` and an
+array of initial centroids. An array is needed for the Lloyd test and for benchmarks that
+start every method from the same centroids.
 
-scikit-learn estimators take `random_state` (None, int, or `RandomState`). Internally the
-package uses `numpy.random.Generator`: an int or None is passed to `default_rng`; a
-`RandomState` instance is used to draw one integer seed for `default_rng`. Initialization,
-epoch shuffles and revival draws get separate child streams (`SeedSequence.spawn`) so that,
-for example, turning revival off does not change the shuffles.
+**D4. `labels_` and `inertia_`.** `labels_` holds the last-epoch labels, as in the paper and the
+source, so no extra pass is needed. They can differ from `predict(X)`, and the docstring will
+say so. `inertia_` is the sum of squared distances from each point to the final centroid of
+its label. This is the training loss the paper reports, and it costs O(nd). An option to
+compute exact labels may be added. Benchmarks compute every method's loss by reassigning all
+points to the final centroids, outside the timer.
 
-Consequence: results will not match FAISS bit for bit for the same seed (FAISS uses legacy
-`RandomState` with its own seed rules). The core routine will accept the initial centroids
-and per-epoch permutations as inputs, so a test can feed FAISS's exact streams and compare
-trajectories with revival off. With revival on, the comparison is statistical (final loss
-over many seeds). To check against `check_estimator`.
+**D5. Precision.** Computation is in float64 by default, as in scikit-learn. float32 input stays
+float32, as in `KMeans`. FAISS uses float32, so comparisons with it use float32 tolerances.
 
-### D3. Initialization — proposed
+**D6. FAISS is optional.** `EMeans` needs only NumPy, SciPy and scikit-learn. `faiss-cpu` is in
+`requirements-optional.txt` and the `[faiss]` extra. Tests that need it are skipped without it.
 
-Default `init="random"` (k distinct rows of `X`), as in both the paper and the source; the
-paper's Table 1 and App. G.1 show k-means++ helps by only ~0.1–0.2% and costs extra time at
-small `T`. Also accept `init="k-means++"` (via scikit-learn's implementation) and an array of
-shape `(k, d)`, matching `KMeans`'s `init` parameter. Array init is needed for the Lloyd
-equivalence test and for same-start benchmark comparisons.
+**D7. Default epochs.** `n_epochs=5`, the source default. Its README says 5 epochs are usually
+enough to beat the loss of Lloyd run to convergence.
 
-### D4. Meaning of `labels_` and `inertia_` — proposed
+**D8. Lloyd switches.** The source cannot keep `α` constant: even with `alpha0=1` the schedule
+lowers it to 0.1. Our algorithm has internal options for a constant step and no revival. With
+`B = n` and `α = 1` they reproduce `KMeans(algorithm="lloyd")` to 1e-10. They are not part of
+the public API.
 
-`labels_` = last-epoch assignments (paper and source behaviour, no extra pass), documented as
-possibly differing from `predict(X)`. `inertia_` = `Σ_i ||x_i − c_{labels_i}||²` with the final
-centroids, i.e. the training MSE the paper reports (one O(nd) pass, no new assignment).
-An option to recompute exact nearest-centroid labels at the end is considered. To check
-against `check_estimator`. In benchmarks, every method's loss is computed by reassigning all
-points to its final centroids, outside the timer.
+**D9. Centre the data.** Revival makes the result depend on where the origin is
+(ALGORITHM.md §7). We propose subtracting the column means inside `fit` and adding them back to
+the centroids. Then fitting `X + c` gives the centroids of `X` shifted by `c`, as with Lloyd.
+`KMeans` also centres its input internally, for numerical accuracy. The cost is one O(nd) pass.
+On uncentred data, results will then differ from FAISS for the same random draws. On centred
+data the two agree.
 
-### D5. Floating point precision — proposed
-
-float64 by default (scikit-learn convention, and more headroom for small masses); float32
-input stays float32, as in `KMeans`. The source runs in float32, so cross-check tolerances
-must allow for this.
-
-### D6. FAISS is optional — decided
-
-`EMeans` depends only on NumPy, SciPy and scikit-learn. `faiss-cpu` is listed in
-`requirements-optional.txt` and the `[faiss]` extra; tests that need it are skipped when it
-is absent.
-
-### D7. Default number of epochs — proposed
-
-`n_epochs=5`, the source default; its README says 5 is typically enough to beat Lloyd's
-converged loss.
-
-### D8. Lloyd-equivalence switches — proposed
-
-The source has no way to keep `α` constant (giving `alpha0=1` still anneals to 0.1). The core
-will take internal options `schedule="constant"` and `revival=False` so that `B = n`,
-`α = 1` reproduces Lloyd exactly. These are private (leading underscore), not part of the
-public estimator API.
+**D10. Integer epochs.** FAISS accepts fractional epoch counts such as 2.5. `n_epochs` must be
+an integer ≥ 1, like `max_iter` in scikit-learn. Fractional counts can be added if the
+benchmark needs them.
