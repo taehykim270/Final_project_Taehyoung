@@ -80,11 +80,13 @@ Every 5 updates:
 
 1. A cluster is **dead** if `N_j < τ · mean(N)`, with `τ = 0.1`. (The source turns revival off
    when `d ≤ 2`.)
-2. Pair each dead cluster with a live **donor**. Donors are drawn without replacement with
-   probability proportional to `N_j`.
-3. **Split** the donor: with `σ = (+1, −1, +1, …)` and `δ = 1e−4`,
-   `c_donor <- c ⊙ (1 − δσ)` and `c_dead <- c ⊙ (1 + δσ)`, where `c` is the donor's old centroid.
-   Each gets half of the donor's count.
+2. Pair each dead cluster with a live **donor**: a cluster that gives up half of itself
+   (the paper's term). Donors are drawn without replacement with probability proportional
+   to `N_j`, so large clusters are split most often.
+3. **Split** the donor's centroid `c` into two nearly identical "child" centroids: with
+   `σ = (+1, −1, +1, …)` and `δ = 1e−4`, the donor gets `c ⊙ (1 − δσ)` and the dead cluster
+   gets `c ⊙ (1 + δσ)`. Each gets half of the donor's count, and over the next batches the
+   two divide the donor's points between them.
 
 The split is **multiplicative**, so its size depends on where the origin is (§7).
 
