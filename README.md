@@ -36,4 +36,18 @@ results/        generated outputs (git-ignored, rebuilt by make)
 
 ## Usage
 
-_To be written once `EMeans` exists._
+`EMeans` works like `sklearn.cluster.KMeans`. You choose only the number of clusters and the
+number of epochs; the batch size and step size come from the paper's scaling laws.
+
+```python
+from emeans import EMeans
+
+em = EMeans(n_clusters=50, n_epochs=5, random_state=0).fit(X)
+em.cluster_centers_      # (50, n_features)
+em.labels_               # last-epoch labels
+em.predict(X_new)        # nearest centre
+```
+
+It passes scikit-learn's `check_estimator`, so it works with `clone`, `Pipeline` and
+`GridSearchCV`. See [docs/ALGORITHM.md](docs/ALGORITHM.md) for the algorithm and
+[docs/DECISIONS.md](docs/DECISIONS.md) for how it differs from the paper and from FAISS.
