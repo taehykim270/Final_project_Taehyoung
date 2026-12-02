@@ -129,7 +129,7 @@ on `X` and on `X + c` (`n = 4000`, 20 seeds per setting, shifts of 10 and 1000):
   equals the true number of clusters, a shift can lead to a different local optimum (loss ratio
   0.54 to 1.66). There is no consistent direction.
 
-See D9 for the proposed fix.
+`EMeans` avoids this by centring the data inside `fit` (D9).
 
 **Reproducing FAISS exactly.** FAISS draws the initial rows from `RandomState(seed)`, the
 shuffle of epoch `e` from `RandomState((seed · 1000003 + e) mod 2^32)`, and the revival draws

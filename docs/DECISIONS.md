@@ -1,21 +1,20 @@
 # Decisions
 
 Choices the paper or the FAISS source leave open, and places where this package departs from
-them. **Decided** choices are implemented. **Proposed** ones will be confirmed when the
-estimator is written.
+them. All are implemented, and `EMeans` passes scikit-learn's `check_estimator` with them.
 
-| ID | Decision | Status |
-|---|---|---|
-| D1 | Follow the FAISS source where it differs from the paper | decided |
-| D2 | Random numbers: `random_state` → `numpy.random.Generator` | proposed |
-| D3 | Default initialization: random rows | proposed |
-| D4 | `labels_` = last-epoch labels; `inertia_` uses them | proposed |
-| D5 | float64 by default; float32 input stays float32 | proposed |
-| D6 | FAISS is an optional dependency | decided |
-| D7 | Default `n_epochs=5` | proposed |
-| D8 | Internal switches that turn e-means into Lloyd | decided |
-| D9 | Centre the data inside `fit` | proposed |
-| D10 | Integer epochs only | proposed |
+| ID | Decision |
+|---|---|
+| D1 | Follow the FAISS source where it differs from the paper |
+| D2 | Random numbers: `random_state` → `numpy.random.Generator` |
+| D3 | Default initialization: random rows |
+| D4 | `labels_` = last-epoch labels; `inertia_` uses them |
+| D5 | float64 by default; float32 input stays float32 |
+| D6 | FAISS is an optional dependency |
+| D7 | Default `n_epochs=5` |
+| D8 | Internal switches that turn e-means into Lloyd |
+| D9 | Centre the data inside `fit` |
+| D10 | Integer epochs only |
 
 ---
 
@@ -38,11 +37,11 @@ array of initial centroids. An array is needed for the Lloyd test and for benchm
 start every method from the same centroids.
 
 **D4. `labels_` and `inertia_`.** `labels_` holds the last-epoch labels, as in the paper and the
-source, so no extra pass is needed. They can differ from `predict(X)`, and the docstring will
-say so. `inertia_` is the sum of squared distances from each point to the final centroid of
-its label. This is the training loss the paper reports, and it costs O(nd). An option to
-compute exact labels may be added. Benchmarks compute every method's loss by reassigning all
-points to the final centroids, outside the timer.
+source, so no extra pass is needed. They can differ from `predict(X)`, and the docstring says
+so (about 0.5–1% of points in a test with n = 100,000, k = 50). `inertia_` is the sum of
+squared distances from each point to the final centroid of its label. This is the training
+loss the paper reports, and it costs O(nd). Benchmarks compute every method's loss by
+reassigning all points to the final centroids, outside the timer.
 
 **D5. Precision.** Computation is in float64 by default, as in scikit-learn. float32 input stays
 float32, as in `KMeans`. FAISS uses float32, so comparisons with it use float32 tolerances.
@@ -59,8 +58,8 @@ lowers it to 0.1. Our algorithm has internal options for a constant step and no 
 the public API.
 
 **D9. Centre the data.** Revival makes the result depend on where the origin is
-(ALGORITHM.md §7). We propose subtracting the column means inside `fit` and adding them back to
-the centroids. Then fitting `X + c` gives the centroids of `X` shifted by `c`, as with Lloyd.
+(ALGORITHM.md §7). `fit` subtracts the column means and adds them back to the centroids. Then
+fitting `X + c` gives the centroids of `X` shifted by `c`, as with Lloyd (tested).
 `KMeans` also centres its input internally, for numerical accuracy. The cost is one O(nd) pass.
 On uncentred data, results will then differ from FAISS for the same random draws. On centred
 data the two agree.
