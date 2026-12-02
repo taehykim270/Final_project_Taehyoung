@@ -1,9 +1,10 @@
-"""Reference implementation: Lloyd equivalence, key properties, FAISS replay."""
+"""Algorithm: Lloyd equivalence, key properties, core vs reference, FAISS replay."""
 
 import numpy as np
 import pytest
 from sklearn.cluster import KMeans
 
+from emeans._core import emeans_fit
 from emeans._reference import emeans_reference
 from emeans._schedule import resolve_recipe
 from helpers import blobs, faiss_streams, random_streams
@@ -61,6 +62,32 @@ def test_without_revival_shifting_data_shifts_centroids():
     b = emeans_reference(X + shift, init + shift, perms, **kw)
     np.testing.assert_array_equal(a.labels, b.labels)
     np.testing.assert_allclose(b.centroids, a.centroids + shift, atol=1e-9)
+
+
+@pytest.mark.parametrize("dtype, atol", [(np.float64, 1e-10),
+                                         (np.float32, 1e-4)])
+def test_vectorized_core_matches_reference(dtype, atol):
+    # Same data, initial centroids, shuffles and revival draws.
+    X, _ = blobs(n=3_000, k=5, d=8, seed=15, cluster_std=0.5)
+    X = X.astype(dtype)
+    k, n_epochs = 20, 3
+    r = resolve_recipe(len(X), k, X.shape[1], n_epochs)
+    init = X[np.random.default_rng(16).choice(len(X), k, replace=False)]
+    shuffle = np.random.default_rng(17)
+    perms = [shuffle.permutation(len(X)) for _ in range(n_epochs)]
+
+    ref = emeans_reference(X, init, perms, r.batch_size, r.alpha0,
+                           revival_threshold=0.1,
+                           revival_uniform=np.random.default_rng(18).random)
+    core = emeans_fit(X, init, n_epochs, r.batch_size, r.alpha0,
+                      shuffle_rng=np.random.default_rng(17),
+                      revival_threshold=0.1,
+                      revival_rng=np.random.default_rng(18))
+    assert core.n_splits == ref.n_splits > 0
+    assert core.centroids.dtype == dtype
+    np.testing.assert_array_equal(core.labels, ref.labels)
+    np.testing.assert_allclose(core.centroids, ref.centroids, rtol=0,
+                               atol=atol)
 
 
 @pytest.mark.parametrize("n, k, d, n_epochs, seed, cluster_std", [
