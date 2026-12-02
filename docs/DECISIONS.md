@@ -13,7 +13,7 @@ them. All are implemented, and `EMeans` passes scikit-learn's `check_estimator` 
 | D6 | FAISS is an optional dependency |
 | D7 | Default `n_epochs=5` |
 | D8 | Internal switches that turn e-means into Lloyd |
-| D9 | Centre the data inside `fit` |
+| D9 | Center the data inside `fit` |
 | D10 | Integer epochs only |
 
 ---
@@ -57,11 +57,11 @@ lowers it to 0.1. Our algorithm has internal options for a constant step and no 
 `B = n` and `α = 1` they reproduce `KMeans(algorithm="lloyd")` to 1e-10. They are not part of
 the public API.
 
-**D9. Centre the data.** Revival makes the result depend on where the origin is
+**D9. Center the data.** Revival makes the result depend on where the origin is
 (ALGORITHM.md §7). `fit` subtracts the column means and adds them back to the centroids. Then
 fitting `X + c` gives the centroids of `X` shifted by `c`, as with Lloyd (tested).
-`KMeans` also centres its input internally, for numerical accuracy. The cost is one O(nd) pass.
-On uncentred data, results will then differ from FAISS for the same random draws. On centred
+`KMeans` also centers its input internally, for numerical accuracy. The cost is one O(nd) pass.
+On uncentered data, results will then differ from FAISS for the same random draws. On centered
 data the two agree.
 
 **D10. Integer epochs.** FAISS accepts fractional epoch counts such as 2.5. `n_epochs` must be

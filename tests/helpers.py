@@ -5,7 +5,7 @@ from sklearn.datasets import make_blobs
 
 
 def blobs(n=600, k=4, d=3, seed=0, cluster_std=0.5, dtype=np.float64):
-    """Gaussian blobs with centres in a +-10 box, returned with true labels."""
+    """Gaussian blobs with centers in a +-10 box, returned with true labels."""
     X, y = make_blobs(n_samples=n, centers=k, n_features=d,
                       cluster_std=cluster_std, center_box=(-10, 10),
                       random_state=seed)

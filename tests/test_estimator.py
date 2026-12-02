@@ -1,4 +1,4 @@
-"""EMeans: scikit-learn conventions, input errors, centring, accuracy."""
+"""EMeans: scikit-learn conventions, input errors, centering, accuracy."""
 
 import numpy as np
 import pytest
@@ -27,8 +27,8 @@ def test_invalid_parameters_raise(params, message):
         EMeans(**params).fit(X)
 
 
-def test_shifting_data_shifts_centres():
-    # Revival is on (d > 2). Centring inside fit makes the result independent
+def test_shifting_data_shifts_centers():
+    # Revival is on (d > 2). Centering inside fit makes the result independent
     # of where the origin is (docs/DECISIONS.md, D9).
     X, _ = blobs(n=2_000, k=5, d=4, seed=0, cluster_std=1.0)
     shift = np.array([1e3, -50.0, 7.0, 0.0])

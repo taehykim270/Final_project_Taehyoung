@@ -45,7 +45,7 @@ from emeans import EMeans
 em = EMeans(n_clusters=50, n_epochs=5, random_state=0).fit(X)
 em.cluster_centers_      # (50, n_features)
 em.labels_               # last-epoch labels
-em.predict(X_new)        # nearest centre
+em.predict(X_new)        # nearest center
 ```
 
 It passes scikit-learn's `check_estimator`, so it works with `clone`, `Pipeline` and

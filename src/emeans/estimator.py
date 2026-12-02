@@ -55,7 +55,7 @@ class EMeans(ClusterMixin, BaseEstimator):
         Assignments made during the last epoch. The centroids were still
         moving then, so a few labels may differ from ``predict(X)``.
     inertia_ : float
-        Sum of squared distances from each sample to the centre of its
+        Sum of squared distances from each sample to the center of its
         cluster in ``labels_``.
     n_iter_ : int
         Number of epochs run.
@@ -72,9 +72,9 @@ class EMeans(ClusterMixin, BaseEstimator):
 
     Notes
     -----
-    The data are centred before training and the mean is added back to the
+    The data are centered before training and the mean is added back to the
     centroids. Revival splits centroids multiplicatively, so without
-    centring the result would depend on where the origin is.
+    centering the result would depend on where the origin is.
 
     Examples
     --------
@@ -150,7 +150,7 @@ class EMeans(ClusterMixin, BaseEstimator):
         return self
 
     def predict(self, X):
-        """Index of the nearest cluster centre for each sample.
+        """Index of the nearest cluster center for each sample.
 
         Parameters
         ----------
@@ -165,7 +165,7 @@ class EMeans(ClusterMixin, BaseEstimator):
         return labels
 
     def score(self, X, y=None):
-        """Opposite of the sum of squared distances to the nearest centre.
+        """Opposite of the sum of squared distances to the nearest center.
 
         Parameters
         ----------
@@ -200,7 +200,7 @@ class EMeans(ClusterMixin, BaseEstimator):
         return int(t)
 
     def _initial_centroids(self, Xc, k, rng, mean):
-        """Initial centroids in centred coordinates."""
+        """Initial centroids in centered coordinates."""
         n, d = Xc.shape
         if isinstance(self.init, str) and self.init == "random":
             return Xc[rng.choice(n, size=k, replace=False)]
