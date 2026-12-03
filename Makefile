@@ -1,12 +1,20 @@
 # Recipe lines must start with a TAB.
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
-.PHONY: reproduce setup setup-optional test profile clean
+RAW       := results/raw/benchmark.csv
+SUMMARY   := results/tables/loss_time.csv
+FIG       := results/figures/loss_vs_time.pdf
+BENCH_SRC := benchmarks/config.py benchmarks/dgp.py benchmarks/methods.py \
+             benchmarks/run.py $(wildcard src/emeans/*.py)
+
+.PHONY: reproduce setup setup-optional all simulate analyze figures quick \
+        test profile clean
 
 reproduce:            # fresh clone -> everything
 	$(MAKE) setup
 	$(MAKE) clean
 	$(MAKE) test
+	$(MAKE) all
 
 setup:
 	test -d .venv || python3 -m venv .venv
@@ -16,6 +24,25 @@ setup:
 
 setup-optional: setup  # FAISS reference implementation for cross-check tests
 	.venv/bin/python -m pip install -r requirements-optional.txt
+
+all: figures
+
+simulate: $(RAW)      # full benchmark, about 12 minutes (docs/ADEMP.md)
+$(RAW): $(BENCH_SRC)
+	$(PYTHON) -m benchmarks.run
+
+analyze: $(SUMMARY)
+$(SUMMARY): $(RAW) benchmarks/summarize.py
+	$(PYTHON) -m benchmarks.summarize
+
+figures: $(FIG)
+$(FIG): $(SUMMARY) benchmarks/figures.py
+	$(PYTHON) -m benchmarks.figures
+
+quick:                # whole benchmark pipeline at small size, a few seconds
+	$(PYTHON) -m benchmarks.run --quick
+	$(PYTHON) -m benchmarks.summarize --quick
+	$(PYTHON) -m benchmarks.figures --quick
 
 test:
 	$(PYTHON) -m pytest -q
