@@ -53,6 +53,16 @@ It passes scikit-learn's `check_estimator`, so it works with `clone`, `Pipeline`
 `GridSearchCV`. See [docs/ALGORITHM.md](docs/ALGORITHM.md) for the algorithm and
 [docs/DECISIONS.md](docs/DECISIONS.md) for how it differs from the paper and from FAISS.
 
+## Demo
+
+```bash
+make demo     # runs notebooks/demo.ipynb top to bottom, about 15 seconds
+```
+
+The notebook fits `EMeans` and `KMeans` on the same data, uses `EMeans` in a scikit-learn
+`Pipeline`, and runs a small version of the benchmark with its figure. To open it
+interactively: `.venv/bin/jupyter notebook notebooks/demo.ipynb`.
+
 ## Benchmark
 
 ```bash

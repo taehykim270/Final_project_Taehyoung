@@ -8,7 +8,7 @@ BENCH_SRC := benchmarks/config.py benchmarks/dgp.py benchmarks/methods.py \
              benchmarks/run.py $(wildcard src/emeans/*.py)
 
 .PHONY: reproduce setup setup-optional all simulate analyze figures quick \
-        test profile clean
+        demo test profile clean
 
 reproduce:            # fresh clone -> everything
 	$(MAKE) setup
@@ -43,6 +43,9 @@ quick:                # whole benchmark pipeline at small size, a few seconds
 	$(PYTHON) -m benchmarks.run --quick
 	$(PYTHON) -m benchmarks.summarize --quick
 	$(PYTHON) -m benchmarks.figures --quick
+
+demo:                 # run notebooks/demo.ipynb top to bottom, about 15 seconds
+	$(PYTHON) -m nbconvert --to notebook --execute --inplace notebooks/demo.ipynb
 
 test:
 	$(PYTHON) -m pytest -q

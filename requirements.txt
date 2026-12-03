@@ -7,3 +7,5 @@ pandas>=2.2
 matplotlib>=3.9
 threadpoolctl>=3.5
 pytest>=8.0
+# Demo notebook (notebooks/demo.ipynb); also provides nbconvert to run it with make demo.
+notebook>=7.0
