@@ -40,6 +40,17 @@ def test_shifting_data_shifts_centers():
                                atol=1e-8)
 
 
+def test_predict_is_exact_far_from_origin():
+    # The fast distance formula loses float32 accuracy far from the origin;
+    # predict shifts the data first (docs/DECISIONS.md, D11).
+    X, _ = blobs(n=5_000, k=10, d=8, seed=4, cluster_std=1.0)
+    X = (X + 1e3).astype(np.float32)
+    em = EMeans(n_clusters=10, random_state=5).fit(X)
+    diff = X.astype(np.float64)[:, None, :] - em.cluster_centers_[None]
+    exact = np.einsum("ijk,ijk->ij", diff, diff).argmin(axis=1)
+    np.testing.assert_array_equal(em.predict(X), exact)
+
+
 def test_recovers_well_separated_clusters():
     X, y = blobs(n=3_000, k=6, d=8, seed=2, cluster_std=0.5)
     em = EMeans(n_clusters=6, init="k-means++", random_state=3).fit(X)

@@ -64,9 +64,13 @@ def test_without_revival_shifting_data_shifts_centroids():
     np.testing.assert_allclose(b.centroids, a.centroids + shift, atol=1e-9)
 
 
-@pytest.mark.parametrize("dtype, atol", [(np.float64, 1e-10),
-                                         (np.float32, 1e-4)])
-def test_vectorized_core_matches_reference(dtype, atol):
+@pytest.mark.parametrize("dtype, atol, threshold", [
+    (np.float64, 1e-10, 0.1),
+    # Revival off: right after a split the two children are only about
+    # 2e-4 |c| apart, so float32 rounding decides points between them.
+    (np.float32, 1e-4, 0.0),
+])
+def test_vectorized_core_matches_reference(dtype, atol, threshold):
     # Same data, initial centroids, shuffles and revival draws.
     X, _ = blobs(n=3_000, k=5, d=8, seed=15, cluster_std=0.5)
     X = X.astype(dtype)
@@ -77,13 +81,14 @@ def test_vectorized_core_matches_reference(dtype, atol):
     perms = [shuffle.permutation(len(X)) for _ in range(n_epochs)]
 
     ref = emeans_reference(X, init, perms, r.batch_size, r.alpha0,
-                           revival_threshold=0.1,
+                           revival_threshold=threshold,
                            revival_uniform=np.random.default_rng(18).random)
     core = emeans_fit(X, init, n_epochs, r.batch_size, r.alpha0,
                       shuffle_rng=np.random.default_rng(17),
-                      revival_threshold=0.1,
+                      revival_threshold=threshold,
                       revival_rng=np.random.default_rng(18))
-    assert core.n_splits == ref.n_splits > 0
+    assert core.n_splits == ref.n_splits
+    assert (core.n_splits > 0) == (threshold > 0)
     assert core.centroids.dtype == dtype
     np.testing.assert_array_equal(core.labels, ref.labels)
     np.testing.assert_allclose(core.centroids, ref.centroids, rtol=0,

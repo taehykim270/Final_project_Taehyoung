@@ -160,8 +160,7 @@ class EMeans(ClusterMixin, BaseEstimator):
         -------
         labels : ndarray of shape (n_samples,)
         """
-        X = self._check_test_data(X)
-        labels, _ = nearest_centroid(X, self._centers_as(X))
+        labels, _ = self._nearest(X)
         return labels
 
     def score(self, X, y=None):
@@ -177,8 +176,7 @@ class EMeans(ClusterMixin, BaseEstimator):
         score : float
             Larger is better.
         """
-        X = self._check_test_data(X)
-        _, sq_dist = nearest_centroid(X, self._centers_as(X))
+        _, sq_dist = self._nearest(X)
         return -float(sq_dist.sum(dtype=np.float64))
 
     # --- helpers ------------------------------------------------------------
@@ -220,13 +218,18 @@ class EMeans(ClusterMixin, BaseEstimator):
             )
         return init - mean
 
-    def _check_test_data(self, X):
-        check_is_fitted(self)
-        return validate_data(self, X, dtype=[np.float64, np.float32],
-                             reset=False)
+    def _nearest(self, X):
+        """Validate X, then find the nearest center of each row.
 
-    def _centers_as(self, X):
-        return self.cluster_centers_.astype(X.dtype, copy=False)
+        X and the centers are shifted by the centers' mean first: the fast
+        distance formula loses accuracy far from the origin (D11).
+        """
+        check_is_fitted(self)
+        X = validate_data(self, X, dtype=[np.float64, np.float32],
+                          reset=False)
+        shift = self.cluster_centers_.mean(axis=0)
+        centers = (self.cluster_centers_ - shift).astype(X.dtype, copy=False)
+        return nearest_centroid(X - shift.astype(X.dtype), centers)
 
 
 def _spawn_rngs(random_state, count):

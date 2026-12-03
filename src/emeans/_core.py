@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._distance import nearest_centroid
+from ._distance import BLOCK_VALUES, nearest_centroid
 from ._schedule import INIT_MASS, REVIVAL_EVERY, SPLIT_DELTA, cosine_alpha
 
 
@@ -96,10 +96,9 @@ def emeans_fit(X, init_centroids, n_epochs, batch_size, alpha0, *,
             else:
                 alpha = alpha0
 
-            labels, _ = nearest_centroid(batch, centroids)
+            labels = nearest_centroid(batch, centroids, return_distance=False)
             counts = np.bincount(labels, minlength=k).astype(np.float64)
-            sums = np.zeros((k, d))
-            np.add.at(sums, labels, batch)
+            sums = _batch_sums(labels, batch, k)
 
             if last_epoch:
                 labels_out[index] = labels
@@ -120,19 +119,44 @@ def emeans_fit(X, init_centroids, n_epochs, batch_size, alpha0, *,
                       n_splits=n_splits, min_mass=float(min_mass))
 
 
+def _batch_sums(labels, batch, k):
+    """Per-cluster sums of the batch rows, shape (k, d), in float64.
+
+    One-hot (k, B) matrix times the batch: one BLAS call instead of the
+    slow unbuffered ``np.add.at`` (docs/OPTIMIZATION.md). Rows are taken in
+    blocks so the one-hot matrix stays near 2**22 values.
+    """
+    n_rows = len(labels)
+    rows = max(1, BLOCK_VALUES // k)
+    if n_rows <= rows:
+        one_hot = np.zeros((k, n_rows))
+        one_hot[labels, np.arange(n_rows)] = 1.0
+        return one_hot @ batch
+    sums = np.zeros((k, batch.shape[1]))
+    for start in range(0, n_rows, rows):
+        sums += _batch_sums(labels[start:start + rows],
+                            batch[start:start + rows], k)
+    return sums
+
+
 def _ema_update(centroids, mass, counts, sums, alpha):
-    """Apply the EMA to counts and centroids in place (Eq. 2)."""
+    """Apply the EMA to counts and centroids in place (Eq. 2).
+
+    With w = alpha n_j / N_j(new), the update c + w (mean - c) equals
+    (1 - w) c + (alpha / N_j) s_j. This form needs no boolean-mask copies,
+    and clusters with no points in the batch keep c exactly (w = 0, s_j = 0).
+    """
     mass *= 1.0 - alpha
+    mass += alpha * counts
     hit = counts > 0
-    new_mass = mass[hit] + alpha * counts[hit]
-    means = sums[hit] / counts[hit, None]
     if alpha == 1.0:
-        # Exact Lloyd step: avoid the round-off of c + 1 * (mean - c).
-        centroids[hit] = means
-    else:
-        weight = alpha * counts[hit] / new_mass
-        centroids[hit] += weight[:, None] * (means - centroids[hit])
-    mass[hit] = new_mass
+        # Exact Lloyd step: the centroid becomes the batch mean.
+        centroids[hit] = sums[hit] / counts[hit, None]
+        return
+    # A cluster with no points can have mass 0 after a step with alpha = 1.
+    scale = np.divide(alpha, mass, out=np.zeros_like(mass), where=hit)
+    centroids *= (1.0 - scale * counts)[:, None]
+    centroids += scale[:, None] * sums
 
 
 def _revive(centroids, mass, threshold, delta, rng):

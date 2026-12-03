@@ -15,6 +15,7 @@ them. All are implemented, and `EMeans` passes scikit-learn's `check_estimator` 
 | D8 | Internal switches that turn e-means into Lloyd |
 | D9 | Center the data inside `fit` |
 | D10 | Integer epochs only |
+| D11 | Fast distance formula, computed in the input dtype |
 
 ---
 
@@ -67,3 +68,18 @@ data the two agree.
 **D10. Integer epochs.** FAISS accepts fractional epoch counts such as 2.5. `n_epochs` must be
 an integer ≥ 1, like `max_iter` in scikit-learn. Fractional counts can be added if the
 benchmark needs them.
+
+**D11. Distance formula.** The nearest centroid is found with
+`‖x − c‖² = ‖x‖² − 2 x·c + ‖c‖²`, one matrix product per batch, as in `KMeans` and FAISS
+([OPTIMIZATION.md](OPTIMIZATION.md)). It is computed in the input dtype. This has two
+consequences:
+
+- **Accuracy far from the origin.** The formula subtracts large, nearly equal numbers when the
+  points are far from the origin compared with their spread. `fit` already works on centered
+  data (D9). `predict` and `score` shift `X` and the centers by the centers' mean first. Without
+  this shift, float32 data offset by 1000 got 1.2% of `predict` labels wrong (tested).
+- **float32 ties after a split.** Right after a revival, the two children are only about
+  `2δ|c|` apart, so float32 rounding decides points between them. In float32, a run with revival
+  can then differ from the float64 reference in a few labels (7 of 3000 in the test case, loss
+  changed by 0.006%). float64 matches the reference to 1e-10 with revival on, and float32
+  matches it exactly with revival off; both are tested.
