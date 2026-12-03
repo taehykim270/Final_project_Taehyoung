@@ -10,14 +10,11 @@ iterations) against mean fit time, with +-2 MCSE bars.
 import argparse
 from pathlib import Path
 
-import matplotlib
+import matplotlib.pyplot as plt
 import matplotlib.ticker
+import pandas as pd
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import pandas as pd  # noqa: E402
-
-from . import config  # noqa: E402
+from . import config
 
 TABLE_DIR = Path("results/tables")
 FIG_DIR = Path("results/figures")
@@ -32,15 +29,15 @@ STYLE = {
 }
 Y_TICKS = [-1, -0.5, 0, 0.5, 1, 2, 5, 10, 20]
 TITLES = {
-    "base": "base: $n=10^5$, $d=16$, $k=20$, overlapping",
-    "separated": "separated: as base, separation 6",
-    "small-low-d": "small, low-d: $n=10^4$, $d=2$, $k=10$",
+    "base": "base ($n=10^5$, $d=16$, $k=20$)",
+    "separated": "separated (as base, wider gaps)",
+    "small-low-d": "small, low-d ($n=10^4$, $d=2$, $k=10$)",
 }
 
 
 def plot_loss_vs_time(table):
     scenarios = [s for s in config.SCENARIOS if s in set(table.scenario)]
-    fig, axes = plt.subplots(1, len(scenarios), figsize=(10, 3.4),
+    fig, axes = plt.subplots(1, len(scenarios), figsize=(8, 3.2),
                              squeeze=False)
     for ax, scenario in zip(axes[0], scenarios):
         sub = table[table.scenario == scenario]
@@ -50,7 +47,7 @@ def plot_loss_vs_time(table):
                 continue
             ax.errorbar(1e3 * rows.time_mean, 100 * rows.gap_mean,
                         yerr=200 * rows.gap_mcse, xerr=2e3 * rows.time_mcse,
-                        markersize=4, linewidth=1.2, capsize=0, **style)
+                        markersize=5, linewidth=1.5, capsize=0, **style)
         ax.axhline(0, color="gray", linewidth=0.8, zorder=0)
         ax.set_xscale("log")
         # Linear within +-1%, logarithmic beyond: early iterates are far off.
@@ -58,15 +55,15 @@ def plot_loss_vs_time(table):
         ax.set_yticks(Y_TICKS)
         ax.yaxis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%g"))
         ax.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
-        ax.set_title(TITLES.get(scenario, scenario), fontsize=9)
-        ax.set_xlabel("fit time (ms, one thread)")
+        ax.set_title(TITLES.get(scenario, scenario), fontsize=10)
+        ax.set_xlabel("fit time (ms)", fontsize=10)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.tick_params(labelsize=8)
-    axes[0, 0].set_ylabel("loss above 25-iteration Lloyd (%)")
+        ax.tick_params(labelsize=9)
+    axes[0, 0].set_ylabel("loss above Lloyd, 25 iter. (%)", fontsize=10)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(STYLE),
-               frameon=False, fontsize=8)
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+               frameon=False, fontsize=9.5)
+    fig.tight_layout(rect=(0, 0.09, 1, 1), w_pad=0.8)
     return fig
 
 
