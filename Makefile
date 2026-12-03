@@ -1,7 +1,7 @@
 # Recipe lines must start with a TAB.
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
-.PHONY: reproduce setup setup-optional test clean
+.PHONY: reproduce setup setup-optional test profile clean
 
 reproduce:            # fresh clone -> everything
 	$(MAKE) setup
@@ -19,6 +19,9 @@ setup-optional: setup  # FAISS reference implementation for cross-check tests
 
 test:
 	$(PYTHON) -m pytest -q
+
+profile:              # timing table and cProfile of EMeans.fit (docs/BASELINE.md)
+	$(PYTHON) benchmarks/profile_fit.py
 
 clean:
 	rm -f results/raw/*.csv results/raw/*.json results/tables/*.csv
