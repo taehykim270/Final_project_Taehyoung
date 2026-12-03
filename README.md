@@ -30,7 +30,7 @@ src/emeans/     the package (estimator, algorithm core, scaling laws)
 benchmarks/     simulation study: DGPs, methods, run, summarize, figures
 tests/          pytest suite
 notebooks/      demo notebook
-docs/           ALGORITHM.md (spec), DECISIONS.md
+docs/           ALGORITHM.md (spec), DECISIONS.md, BASELINE.md and OPTIMIZATION.md (speed work)
 results/        generated outputs (git-ignored, rebuilt by make)
 ```
 
