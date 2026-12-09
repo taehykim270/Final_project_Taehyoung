@@ -1,44 +1,31 @@
 # sklearn-emeans
 
-**Status: in development (STATS 607 final project, Fall 2026).**
+STATS 607 final project, Fall 2026.
 
 A NumPy-only reimplementation of **e-means** (Bessa et al., 2026,
 [arXiv:2611.09501](https://arxiv.org/abs/2611.09501)), an exponential-moving-average
-mini-batch k-means, packaged as a scikit-learn estimator so it can replace
-`sklearn.cluster.KMeans` directly. The reference implementation ships only inside FAISS
-(`faiss.contrib.e_means`). This project:
+mini-batch k-means, as a scikit-learn estimator that can replace `sklearn.cluster.KMeans`
+directly. Until now it shipped only inside FAISS. The project reimplements it, speeds it up
+based on profiling, and benchmarks it against `KMeans` and `MiniBatchKMeans`.
 
-1. reimplements it without FAISS, following scikit-learn's estimator conventions,
-2. speeds it up based on profiling, and
-3. benchmarks wall-clock time to a target loss against scikit-learn `KMeans` and
-   `MiniBatchKMeans` on small-k, low-dimensional statistical data.
+**Key finding.** On one thread, `EMeans` reaches the loss of 25 Lloyd iterations about 4 times
+sooner than `KMeans` on mid-size data (100,000 points, 16 dimensions, 20 clusters), but is
+slower on small 2-D data. With all cores, the mid-size speed-up drops to about 1.3×.
 
 ## Setup
 
-Requires Python ≥ 3.11 (developed and tested on Python 3.14.7, macOS) and `make`.
+Requires Python ≥ 3.11 (tested on 3.14.7, macOS) and `make`. No external data is needed.
 
 ```bash
-make setup             # creates .venv, installs requirements.txt and the package (editable)
-make setup-optional    # optional: installs faiss-cpu for the cross-check tests
-make test
-```
-
-## Repository layout
-
-```
-src/emeans/     the package (estimator, algorithm core, scaling laws)
-benchmarks/     simulation study (run, summarize, figures) and profile_fit.py
-tests/          pytest suite
-notebooks/      demo notebook
-docs/           ALGORITHM.md (spec), DECISIONS.md, BASELINE.md and OPTIMIZATION.md (speed work),
-                ADEMP.md (benchmark design)
-results/        generated outputs (git-ignored, rebuilt by make)
+make setup             # creates .venv and installs the package with its requirements
+make setup-optional    # optional: faiss-cpu, for the tests that compare with FAISS
+make test              # about 5 seconds
 ```
 
 ## Usage
 
-`EMeans` works like `sklearn.cluster.KMeans`. You choose only the number of clusters and the
-number of epochs; the batch size and step size come from the paper's scaling laws.
+`EMeans` works like `KMeans`. You choose the number of clusters and of epochs; the batch size
+and step size come from the paper's scaling laws.
 
 ```python
 from emeans import EMeans
@@ -49,29 +36,44 @@ em.labels_               # last-epoch labels
 em.predict(X_new)        # nearest center
 ```
 
-It passes scikit-learn's `check_estimator`, so it works with `clone`, `Pipeline` and
-`GridSearchCV`. See [docs/ALGORITHM.md](docs/ALGORITHM.md) for the algorithm and
-[docs/DECISIONS.md](docs/DECISIONS.md) for how it differs from the paper and from FAISS.
+It passes scikit-learn's `check_estimator`, so it works in `Pipeline` and `GridSearchCV`.
+[docs/ALGORITHM.md](docs/ALGORITHM.md) describes the algorithm and
+[docs/DECISIONS.md](docs/DECISIONS.md) how it differs from the paper and FAISS.
 
 ## Demo
 
 ```bash
-make demo     # runs notebooks/demo.ipynb top to bottom, about 15 seconds
+make demo     # runs notebooks/demo.ipynb, about 30 seconds
 ```
 
-The notebook fits `EMeans` and `KMeans` on the same data, uses `EMeans` in a scikit-learn
-`Pipeline`, and runs a small version of the benchmark with its figure. To open it
-interactively: `.venv/bin/jupyter notebook notebooks/demo.ipynb`.
+It compares `EMeans` with `KMeans`, uses `EMeans` in a `Pipeline`, and runs a small benchmark.
 
-## Benchmark
+## Benchmark and other targets
 
-```bash
-make quick    # whole pipeline at small sizes, a few seconds
-make all      # full benchmark, about 12 minutes on one core: raw rows, tables, figure
+| command | what it does | time |
+|---|---|---|
+| `make quick` | benchmark pipeline at small sizes | under 10 s |
+| `make all` | full benchmark: raw rows, tables, figures in `results/` | 12 min |
+| `make reproduce` | `setup`, `clean`, `test` and `all` from a fresh clone | 15 min |
+| `make profile` | timing table and cProfile of `EMeans.fit` | 8 s |
+| `make report` | `report/report-KIM.pdf`; needs LaTeX and the figure from `make all` | |
+| `make clean` | delete generated results | |
+
+Times are on an Apple M5 laptop; the benchmark uses one thread. Its design is in
+[docs/ADEMP.md](docs/ADEMP.md). Loss values reproduce exactly; timings depend on the machine.
+
+## Layout
+
+```
+src/emeans/     the package
+benchmarks/     simulation study and profiling script
+tests/          pytest suite
+notebooks/      demo
+docs/           algorithm spec, decisions, speed-up notes, benchmark design
+report/         project report
 ```
 
-`make all` writes `results/raw/benchmark.csv` (one row per scenario, replicate, method and
-budget) with `benchmark_config.json` (settings, seeds, git commit, package versions),
-`results/tables/loss_time.csv` and `time_to_target.csv`, and
-`results/figures/loss_vs_time.pdf`. The design is in [docs/ADEMP.md](docs/ADEMP.md). Loss
-values are reproducible exactly; timings depend on the machine.
+## AI use
+
+I used Claude Code (Anthropic) to revise code and documents. I wrote the first drafts and
+skeleton code, verified the revisions, and reread them to point out wording to change.
