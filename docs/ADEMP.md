@@ -108,7 +108,9 @@ reproducible exactly; times vary slightly between runs and machines.
 - One machine (Apple M5 laptop), synthetic data only.
 - The target is defined by Lloyd from a random start, which is itself a local optimum.
 - One thread only. `KMeans` parallelizes its passes with OpenMP and gains a lot from more
-  cores at these sizes; `EMeans` makes many small BLAS calls and gains little. The speed-ups
+  cores at these sizes. `EMeans` gains little: each batch needs the centers updated by the
+  previous one, so batches cannot run in parallel, and within a batch only the matrix products
+  use more than one thread. The speed-ups
   here are therefore an upper bound for a multi-core machine. `make multicore` measures this
   on one replicate.
 - `MiniBatchKMeans` is run with its default batch size; larger batches make each pass faster

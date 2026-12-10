@@ -166,4 +166,28 @@ limits, with early stopping off and other settings at their defaults (Figure~\re
     an experiment with a written design, rather than a few timing runs.
 \end{itemize}
 
+\section*{Future work}
+
+These three questions came up during the class presentation.
+
+\begin{itemize}
+  \item \textbf{More cores.} Each batch needs the centers updated by the previous one, so batches
+    cannot run in parallel, and within a batch only the matrix products use more than one
+    thread. Even with batches of 2048 points (\(d = 128\), \(k = 100\)), all cores saved only
+    about 3\%. The cores could instead run several fits from different starting points at once
+    and keep the best, as \texttt{KMeans} does with \texttt{n\_init}. This would also help with
+    the local optima seen on well-separated clusters.
+  \item \textbf{A cost model.} Per epoch, the work is \(O(nkd)\) as for Lloyd, plus a fixed cost
+    for each of the \(n/B\) batches: time \(\approx T\,[\,a\,nkd + (n/B)(b\,kd + c_0)\,]\). With
+    the batch-size law, the number of batches grows only as \(n^{0.12}k^{-0.13}T^{0.19}\), so the
+    fixed cost dominates only when \(nkd\) is small. Rounding \(B\) to a power of two and the
+    law's switch at \(d \le 16\) make the cost jump in steps. Fitting \(a\), \(b\), \(c_0\) to
+    profiling runs would predict for which \((n, k, d)\) \texttt{EMeans} beats \texttt{KMeans}.
+  \item \textbf{Stopping at a tolerance.} \texttt{KMeans} can stop when the centers stop moving,
+    but e-means sets its batch size, first step and cosine schedule from the number of epochs
+    \(T\), so \(T\) must be known in advance. Options are a step schedule that does not need
+    \(T\), or a rule that picks \(T\) for a target: on mid-size data, 1 epoch reached within 1\%
+    of the loss of 25 Lloyd iterations, and 2 epochs beat it.
+\end{itemize}
+
 \end{document}
