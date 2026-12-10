@@ -10,15 +10,21 @@ from emeans._schedule import resolve_recipe
 from helpers import blobs, faiss_streams, random_streams
 
 
+@pytest.mark.parametrize("implementation", ["reference", "core"])
 @pytest.mark.parametrize("n_epochs", [1, 10])
-def test_full_batch_unit_step_equals_lloyd(n_epochs):
+def test_full_batch_unit_step_equals_lloyd(n_epochs, implementation):
     # B = n, alpha = 1 constant, no revival: each epoch is one Lloyd iteration.
     # Well-separated blobs so that no cluster empties (sklearn handles empty
-    # clusters differently).
+    # clusters differently). The core takes its exact alpha = 1 branch here.
     X, _ = blobs(n=500, k=5, d=3, seed=1)
     init, perms, _ = random_streams(X, 5, n_epochs, seed=2)
-    ours = emeans_reference(X, init, perms, batch_size=len(X), alpha0=1.0,
-                            schedule="constant", revival_threshold=0)
+    kw = dict(schedule="constant", revival_threshold=0)
+    if implementation == "reference":
+        ours = emeans_reference(X, init, perms, batch_size=len(X), alpha0=1.0,
+                                **kw)
+    else:
+        ours = emeans_fit(X, init, n_epochs, batch_size=len(X), alpha0=1.0,
+                          shuffle_rng=np.random.default_rng(2), **kw)
     km = KMeans(n_clusters=5, init=init, n_init=1, max_iter=n_epochs, tol=0,
                 algorithm="lloyd").fit(X)
     np.testing.assert_allclose(ours.centroids, km.cluster_centers_,
@@ -62,6 +68,22 @@ def test_without_revival_shifting_data_shifts_centroids():
     b = emeans_reference(X + shift, init + shift, perms, **kw)
     np.testing.assert_array_equal(a.labels, b.labels)
     np.testing.assert_allclose(b.centroids, a.centroids + shift, atol=1e-9)
+
+
+def test_with_revival_shifting_data_changes_the_result():
+    # The multiplicative split makes the result depend on where the origin
+    # is (docs/ALGORITHM.md section 7). EMeans centers the data to avoid this
+    # (test_estimator.py::test_shifting_data_shifts_centers).
+    X, _ = blobs(n=2_000, k=5, d=4, seed=0, cluster_std=1.0)
+    shift = np.array([1e3, -50.0, 7.0, 0.0])
+    init, perms, _ = random_streams(X, 20, 3, seed=2)
+    kw = dict(batch_size=64, alpha0=0.3, revival_threshold=0.1)
+    a = emeans_reference(X, init, perms,
+                         revival_uniform=np.random.default_rng(1).random, **kw)
+    b = emeans_reference(X + shift, init + shift, perms,
+                         revival_uniform=np.random.default_rng(1).random, **kw)
+    assert a.n_splits > 0
+    assert not np.array_equal(a.labels, b.labels)
 
 
 @pytest.mark.parametrize("dtype, atol, threshold", [
