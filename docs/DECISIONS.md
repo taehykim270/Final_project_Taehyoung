@@ -28,8 +28,8 @@ initial count remain available as internal options.
 `RandomState`. Internally we use `numpy.random.Generator`: None or an int goes to
 `default_rng`, and a `RandomState` supplies one integer seed. Initialization, shuffling and
 revival each get their own stream, so turning revival off does not change the shuffles. As a
-result, the same seed does not give the same run as FAISS. Tests that compare with FAISS pass
-FAISS's own random draws to the reference implementation instead (ALGORITHM.md §7).
+result, the same seed does not give the same run as FAISS (ALGORITHM.md §7 shows how the tests
+replay a FAISS run).
 
 **D3. Initialization.** The default is `init="random"` (k distinct rows of `X`), as in the
 paper and the source. The paper finds that k-means++ improves the loss by only 0.1–0.2% and
@@ -38,8 +38,8 @@ array of initial centroids. An array is needed for the Lloyd test and for benchm
 start every method from the same centroids.
 
 **D4. `labels_` and `inertia_`.** `labels_` holds the last-epoch labels, as in the paper and the
-source, so no extra pass is needed. They can differ from `predict(X)`, and the docstring says
-so (about 0.5–1% of points in a test with n = 100,000, k = 50). `inertia_` is the sum of
+source, so no extra pass is needed. They can differ from `predict(X)` (about 0.5–1% of points
+in a test with n = 100,000, k = 50). `inertia_` is the sum of
 squared distances from each point to the final centroid of its label. This is the training
 loss the paper reports, and it costs O(nd). Benchmarks compute every method's loss by
 reassigning all points to the final centroids, outside the timer.
@@ -47,16 +47,15 @@ reassigning all points to the final centroids, outside the timer.
 **D5. Precision.** Computation is in float64 by default, as in scikit-learn. float32 input stays
 float32, as in `KMeans`. FAISS uses float32, so comparisons with it use float32 tolerances.
 
-**D6. FAISS is optional.** `EMeans` needs only NumPy, SciPy and scikit-learn. `faiss-cpu` is in
-`requirements-optional.txt` and the `[faiss]` extra. Tests that need it are skipped without it.
+**D6. FAISS is optional.** `EMeans` needs only NumPy, SciPy and scikit-learn. Tests that need
+`faiss-cpu` are skipped without it.
 
 **D7. Default epochs.** `n_epochs=5`, the source default. Its README says 5 epochs are usually
 enough to beat the loss of Lloyd run to convergence.
 
 **D8. Lloyd switches.** The source cannot keep `α` constant: even with `alpha0=1` the schedule
-lowers it to 0.1. Our algorithm has internal options for a constant step and no revival. With
-`B = n` and `α = 1` they reproduce `KMeans(algorithm="lloyd")` to 1e-10. They are not part of
-the public API.
+lowers it to 0.1. Our training loop has internal options for a constant step and no revival,
+used by the Lloyd test (ALGORITHM.md §3). They are not part of the public API.
 
 **D9. Center the data.** Revival makes the result depend on where the origin is
 (ALGORITHM.md §7). `fit` subtracts the column means and adds them back to the centroids. Then
@@ -66,8 +65,7 @@ On uncentered data, results will then differ from FAISS for the same random draw
 data the two agree.
 
 **D10. Integer epochs.** FAISS accepts fractional epoch counts such as 2.5. `n_epochs` must be
-an integer ≥ 1, like `max_iter` in scikit-learn. Fractional counts can be added if the
-benchmark needs them.
+an integer ≥ 1, like `max_iter` in scikit-learn.
 
 **D11. Distance formula.** The nearest centroid is found with
 `‖x − c‖² = ‖x‖² − 2 x·c + ‖c‖²`, one matrix product per batch, as in `KMeans` and FAISS
@@ -78,8 +76,7 @@ consequences:
   points are far from the origin compared with their spread. `fit` already works on centered
   data (D9). `predict` and `score` shift `X` and the centers by the centers' mean first. Without
   this shift, float32 data offset by 1000 got 1.2% of `predict` labels wrong (tested).
-- **float32 ties after a split.** Right after a revival, the two children are only about
-  `2δ|c|` apart, so float32 rounding decides points between them. In float32, a run with revival
-  can then differ from the float64 reference in a few labels (7 of 3000 in the test case, loss
-  changed by 0.006%). float64 matches the reference to 1e-10 with revival on, and float32
-  matches it exactly with revival off; both are tested.
+- **float32 ties after a split.** The two children of a split are only about `2δ|c|` apart,
+  so float32 rounding decides the points between them. A float32 run with revival can then
+  differ from the reference in a few labels (7 of 3000, loss changed by 0.006%). The tests
+  compare float64 with revival on, and float32 with revival off.

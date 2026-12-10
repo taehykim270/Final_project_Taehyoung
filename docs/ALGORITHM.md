@@ -82,7 +82,10 @@ Every 5 updates:
    when `d ≤ 2`.)
 2. Pair each dead cluster with a live **donor**: a cluster that gives up half of itself
    (the paper's term). Donors are drawn without replacement with probability proportional
-   to `N_j`, so large clusters are split most often.
+   to `N_j`, so large clusters are split most often. This uses Gumbel top-m: each live
+   cluster gets the key `log N_j` plus Gumbel noise, and the donor with the largest key goes
+   to the dead cluster with the lowest index, and so on. If there are fewer donors than dead
+   clusters, only that many are revived.
 3. **Split** the donor's centroid `c` into two nearly identical "child" centroids: with
    `σ = (+1, −1, +1, …)` and `δ = 1e−4`, the donor gets `c ⊙ (1 − δσ)` and the dead cluster
    gets `c ⊙ (1 + δσ)`. Each gets half of the donor's count, and over the next batches the
@@ -93,8 +96,8 @@ The split is **multiplicative**, so its size depends on where the origin is (§7
 ## 5. Outputs
 
 - **Centroids**: the last-epoch means (§3).
-- **Labels**: the last-epoch assignments. The centroids were still moving during that epoch,
-  so a label is not always the nearest final centroid. Exact labels would cost one more pass.
+- **Labels**: the last-epoch assignments, so a few may differ from the nearest final centroid
+  (D4).
 
 The paper also proposes a "slow-EMA" finalization for held-out error. `NumpyEmeans` does not
 implement it, and neither does this package.
@@ -120,16 +123,17 @@ follow-up experiments: about 30,000 synthetic problems with `n ∈ [1e5, 1e6]` a
 ## 7. Observations
 
 **Translation dependence.** Because the split is multiplicative, a donor centroid near the
-origin barely splits. Shifting the data therefore changes the result, which never happens with
-Lloyd. We tested this with the float64 reference implementation, using the same random choices
-on `X` and on `X + c` (`n = 4000`, 20 seeds per setting, shifts of 10 and 1000):
+origin barely splits, so shifting the data changes the result. This never happens with Lloyd.
+A one-off check with the reference implementation (same random choices on `X` and `X + c`,
+`n = 4000`, 20 seeds, shifts of 10 and 1000; script not included) found:
 
-- revival off: identical results in every run (now a unit test);
+- revival off: identical results in every run;
 - revival on: the final loss changes in 7–19 of 20 runs, usually by less than 1%. When `k`
   equals the true number of clusters, a shift can lead to a different local optimum (loss ratio
-  0.54 to 1.66). There is no consistent direction.
+  0.54 to 1.66), in no consistent direction.
 
-`EMeans` avoids this by centering the data inside `fit` (D9).
+Unit tests in `tests/test_core.py` show both cases on one setting. `EMeans` avoids the problem
+by centering the data inside `fit` (D9, tested in `tests/test_estimator.py`).
 
 **Reproducing FAISS exactly.** FAISS draws the initial rows from `RandomState(seed)`, the
 shuffle of epoch `e` from `RandomState((seed · 1000003 + e) mod 2^32)`, and the revival draws
