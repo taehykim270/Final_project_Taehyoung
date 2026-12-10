@@ -8,7 +8,7 @@ BENCH_SRC := benchmarks/config.py benchmarks/dgp.py benchmarks/methods.py \
              benchmarks/run.py $(wildcard src/emeans/*.py)
 
 .PHONY: reproduce setup setup-optional all simulate analyze figures quick \
-        demo test profile clean
+        demo report test profile multicore clean
 
 reproduce:            # fresh clone -> everything
 	$(MAKE) setup
@@ -47,11 +47,18 @@ quick:                # whole benchmark pipeline at small size, a few seconds
 demo:                 # run notebooks/demo.ipynb top to bottom, about 15 seconds
 	$(PYTHON) -m nbconvert --to notebook --execute --inplace notebooks/demo.ipynb
 
+report: report/report-KIM.pdf   # needs LaTeX (latexmk)
+report/report-KIM.pdf: report/report.tex $(FIG)
+	cd report && latexmk -pdf -jobname=report-KIM -interaction=nonstopmode report.tex
+
 test:
 	$(PYTHON) -m pytest -q
 
 profile:              # timing table and cProfile of EMeans.fit (docs/BASELINE.md)
 	$(PYTHON) benchmarks/profile_fit.py
+
+multicore:            # fit times on one thread vs all cores, one replicate
+	$(PYTHON) -m benchmarks.multicore
 
 clean:
 	rm -f results/raw/*.csv results/raw/*.json results/tables/*.csv

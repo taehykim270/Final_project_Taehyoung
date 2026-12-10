@@ -56,6 +56,7 @@ It compares `EMeans` with `KMeans`, uses `EMeans` in a `Pipeline`, and runs a sm
 | `make all` | full benchmark: raw rows, tables, figures in `results/` | 12 min |
 | `make reproduce` | `setup`, `clean`, `test` and `all` from a fresh clone | 15 min |
 | `make profile` | timing table and cProfile of `EMeans.fit` | 8 s |
+| `make multicore` | fit times on one thread vs all cores, one replicate | 10 s |
 | `make report` | `report/report-KIM.pdf`; needs LaTeX and the figure from `make all` | |
 | `make clean` | delete generated results | |
 

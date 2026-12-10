@@ -92,7 +92,8 @@ with at least 20:
 - `KMeans` with 25 iterations has `G = 0` by construction (tested).
 - In `small-low-d` (d = 2), revival is off by default, so `EMeans` and the revival-off ablation
   must give identical losses.
-- Raw rows keep failed fits with their error message; there were none in the pilot.
+- Raw rows keep failed fits with their error message; there were none in the pilot or the
+  full run.
 
 ## Reproducibility
 
@@ -108,6 +109,7 @@ reproducible exactly; times vary slightly between runs and machines.
 - The target is defined by Lloyd from a random start, which is itself a local optimum.
 - One thread only. `KMeans` parallelizes its passes with OpenMP and gains a lot from more
   cores at these sizes; `EMeans` makes many small BLAS calls and gains little. The speed-ups
-  here are therefore an upper bound for a multi-core machine.
+  here are therefore an upper bound for a multi-core machine. `make multicore` measures this
+  on one replicate.
 - `MiniBatchKMeans` is run with its default batch size; larger batches make each pass faster
   (fewer steps), but tuning it would break the "defaults for everyone" rule.
