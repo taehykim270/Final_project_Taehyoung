@@ -4,8 +4,8 @@ STATS 607 final project, Fall 2026.
 
 A NumPy-only reimplementation of **e-means** (Bessa et al., 2026,
 [arXiv:2611.09501](https://arxiv.org/abs/2611.09501)), an exponential-moving-average
-mini-batch k-means, as a scikit-learn estimator that can replace `sklearn.cluster.KMeans`
-directly. Until now it shipped only inside FAISS. The project reimplements it, speeds it up
+mini-batch k-means, as a scikit-learn estimator with the same interface as
+`sklearn.cluster.KMeans` (`fit`, `predict`, `score` and the fitted attributes). Until now it shipped only inside FAISS. The project reimplements it, speeds it up
 based on profiling, and benchmarks it against `KMeans` and `MiniBatchKMeans`.
 
 **Key finding.** On one thread, `EMeans` reaches the loss of 25 Lloyd iterations about 4 times
