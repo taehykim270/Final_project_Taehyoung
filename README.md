@@ -19,7 +19,7 @@ Requires Python ≥ 3.11 (tested on 3.14.7, macOS) and `make`. No external data 
 ```bash
 make setup             # creates .venv and installs the package with its requirements
 make setup-optional    # optional: faiss-cpu, for the tests that compare with FAISS
-make test              # about 5 seconds
+make test              # a few seconds
 ```
 
 ## Usage
@@ -43,7 +43,7 @@ It passes scikit-learn's `check_estimator`, so it works in `Pipeline` and `GridS
 ## Demo
 
 ```bash
-make demo     # runs notebooks/demo.ipynb, about 30 seconds
+make demo     # runs notebooks/demo.ipynb, about 15 seconds
 ```
 
 It compares `EMeans` with `KMeans`, uses `EMeans` in a `Pipeline`, and runs a small benchmark.
@@ -52,11 +52,11 @@ It compares `EMeans` with `KMeans`, uses `EMeans` in a `Pipeline`, and runs a sm
 
 | command | what it does | time |
 |---|---|---|
-| `make quick` | benchmark pipeline at small sizes | under 10 s |
+| `make quick` | benchmark pipeline at small sizes | 5 s |
 | `make all` | full benchmark: raw rows, tables, figures in `results/` | 12 min |
 | `make reproduce` | `setup`, `clean`, `test` and `all` from a fresh clone | 15 min |
-| `make profile` | timing table and cProfile of `EMeans.fit` | 8 s |
-| `make multicore` | fit times on one thread vs all cores, one replicate | 10 s |
+| `make profile` | timing table and cProfile of `EMeans.fit` | 5 s |
+| `make multicore` | fit times on one thread vs all cores, one replicate | 5 s |
 | `make report` | `report/report-KIM.pdf`; needs LaTeX and the figure from `make all` | |
 | `make clean` | delete generated results | |
 
