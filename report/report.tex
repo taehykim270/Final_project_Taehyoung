@@ -1,0 +1,169 @@
+% Build: make report  (needs LaTeX and results/figures/loss_vs_time.pdf from make all)
+\documentclass[10pt]{article}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=1.4em}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-2.2em}\textbf{e-means as a scikit-learn estimator:\\
+reimplementing, speeding up, and stress-testing a new mini-batch k-means}}
+\author{Taehyoung Kim \quad STATS 607, Fall 2026\\
+\small\url{https://github.com/taehykim270/Final_project_Taehyoung}}
+\date{\vspace{-2.5em}}
+
+\begin{document}
+\maketitle
+
+\section*{Motivation}
+
+\emph{e-means} (Bessa et al., 2026, arXiv:2611.09501) is a mini-batch k-means in which each
+cluster keeps an exponential moving average of the count and the sum of its points. The batch
+size and step size come from scaling laws, so the user chooses only the number of clusters
+\(k\) and of passes over the data (epochs). The paper reports the loss of 25 Lloyd iterations in
+about 2 epochs. The only implementation ships inside FAISS, without a scikit-learn interface,
+and two questions remain open:
+\begin{enumerate}
+  \item \textbf{Wall-clock time.} The paper compares with mini-batch k-means per epoch, not in
+    time; a reviewer asked for timings and the authors declined, citing the lack of a mature
+    fast implementation (ICLR 2027 review, \url{https://openreview.net/forum?id=pt14gnV3dl}). Yet scikit-learn ships a compiled one, \texttt{MiniBatchKMeans}.
+  \item \textbf{Typical statistical data.} The scaling laws were fitted with \(k \ge 512\) and very
+    large \(n\). Statisticians usually cluster \(10^4\)--\(10^5\) points into a few dozen clusters.
+\end{enumerate}
+The goal was a tested, fast estimator with the same interface as \texttt{sklearn.cluster.KMeans},
+and an honest benchmark. It serves anyone who clusters data with scikit-learn and wants to know
+whether e-means is worth using.
+
+\section*{Project description}
+
+\textbf{What I built.} The package \texttt{sklearn-emeans} provides \texttt{EMeans}, a NumPy
+implementation with the usual interface (\texttt{fit}, \texttt{predict}, \texttt{score},
+\texttt{cluster\_centers\_}, \texttt{labels\_}, \texttt{inertia\_}). It has four layers: the
+estimator (input checks, centering, attributes), the training loop, a blocked nearest-center
+search, and the scaling laws and step schedule. A literal, slow reference implementation is kept
+for testing. A separate \texttt{benchmarks} package runs the simulation study. One command
+rebuilds each part: \texttt{make test}, \texttt{make all} (benchmark), \texttt{make demo}.
+
+\textbf{How it works.} For each batch, with \(n_j\) and \(s_j\) the count and sum of the batch
+points nearest to cluster \(j\), the counts and sums are updated as
+\(N_j \leftarrow (1-\alpha_t) N_j + \alpha_t n_j\) and \(S_j \leftarrow (1-\alpha_t) S_j + \alpha_t s_j\),
+and the centroid is \(c_j = S_j / N_j\). The step \(\alpha_t\) follows a cosine schedule. Every
+five batches, the algorithm revives clusters with low running counts by splitting larger clusters. With \(B = n\),
+\(\alpha = 1\) and no revival, this is exactly Lloyd's algorithm.
+
+\textbf{Decisions from reading the source.} The paper and the FAISS code differ in nine places
+(initial count, split size, batch caps, revival off when \(d \le 2\), \dots). I followed the
+code, which is what users run, and logged every choice in \texttt{docs/DECISIONS.md}. Reading
+the code also showed a flaw: the revival split is multiplicative, \(c \odot (1 \mp \delta\sigma)\),
+so the result depends on where the origin is. In a one-off check, shifting the data changed the
+final loss in 7--19 of 20 runs. When \(k\) equals the true number of clusters, the ratio of
+shifted to unshifted loss ranged from 0.54 to 1.66. \texttt{EMeans} centers the data inside \texttt{fit}, which removes the problem.
+
+\textbf{Course tools used.}
+\begin{itemize}
+  \item \emph{Testing}: 19 test functions (46 cases) plus scikit-learn's 46
+    \texttt{check\_estimator} checks, in about 3 seconds. Key tests: equality with \texttt{KMeans(algorithm="lloyd")} to \(10^{-10}\);
+    an \emph{exact} replay of a FAISS run, obtained by feeding it FAISS's own random draws;
+    the fast loop matching the slow reference on labels, revival count and centroids.
+  \item \emph{Randomness}: independent \texttt{SeedSequence} streams for initialization,
+    shuffling and revival; in the benchmark, one stream per task, keyed by scenario and replicate.
+  \item \emph{Profiling and optimization}: a tagged baseline, cProfile, one change at a time,
+    each timed and followed by the regression tests (\texttt{docs/OPTIMIZATION.md}).
+  \item \emph{Simulation study}: an ADEMP design (\texttt{docs/ADEMP.md}), paired replicates,
+    the number of replicates chosen from a pilot, Monte Carlo SEs on every number, raw rows and
+    provenance saved, \texttt{make} targets chained by file.
+\end{itemize}
+
+\section*{Results}
+
+\textbf{Speed-up from profiling.} The baseline spent 65--88\% of its time in the nearest-center
+search, which built an \((n, k, d)\) array of differences. Writing it as one matrix product,
+computing cluster sums as a one-hot matrix product instead of \texttt{np.add.at}, and removing
+copies and unused work made fitting faster by a factor that grows with \(kd\):
+
+\begin{center}
+\small
+\begin{tabular}{lccc}
+  \toprule
+  fit time, 5 epochs, one thread & \(n{=}10^4, d{=}2, k{=}10\) & \(n{=}10^5, d{=}16, k{=}50\) & \(n{=}10^5, d{=}128, k{=}100\) \\
+  \midrule
+  baseline & 14.7 ms & 347 ms & 3.06 s \\
+  final & 11.7 ms & 69 ms & 0.21 s \\
+  speed-up & \(1.3\times\) & \(5.0\times\) & \(14.4\times\) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Benchmark.} Three scenarios of Gaussian mixtures: \emph{base} (\(n = 10^5\), \(d = 16\),
+\(k = 20\), overlapping clusters), \emph{separated} (as base, with wider gaps), and \emph{small,
+low-\(d\)} (\(n = 10^4\), \(d = 2\), \(k = 10\)), with 20, 100 and 100 replicates. In each
+replicate, \texttt{KMeans}, \texttt{MiniBatchKMeans} and \texttt{EMeans} start from the same
+randomly chosen points and run on one thread. Each is fitted at several iteration or epoch
+limits, with early stopping off and other settings at their defaults (Figure~\ref{fig:bench}). The target is the loss of 25 Lloyd iterations in the same replicate.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.92\linewidth]{../results/figures/loss_vs_time.pdf}
+  \vspace{-0.6em}
+  \caption{\small Percentage difference from the loss of 25 Lloyd iterations, against fit time on
+  one thread. Each point is the mean over replicates for one iteration or epoch limit, with
+  \(\pm 2\) Monte Carlo SE bars. Below 0 means a lower loss than the target.}
+  \label{fig:bench}
+\end{figure}
+
+\begin{center}
+\small
+\begin{tabular}{lccc}
+  \toprule
+  & base & separated & small, low-\(d\) \\
+  \midrule
+  EMeans epochs to reach the target & 2 & 2 & 3 \\
+  speed-up vs \texttt{KMeans} (MCSE) & \(3.9\times\) (0.02) & \(3.7\times\) (0.05) & \(0.88\times\) (0.002) \\
+  \texttt{MiniBatchKMeans} after 10 epochs & \(+0.7\%\), not reached & \(+1.4\%\), not reached & \(+5.4\%\), not reached \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item On mid-size data, \texttt{EMeans} gets below the loss of 25 Lloyd iterations in 2 epochs,
+    about 4 times sooner than \texttt{KMeans}. \texttt{MiniBatchKMeans} levels off above it.
+  \item On small, low-dimensional data \texttt{EMeans} is slower: the batch-size law picks tiny
+    batches (64 points), so the fixed cost per batch dominates. This is outside the range the
+    laws were fitted on, as the authors warned.
+  \item With well-separated clusters, \texttt{EMeans} has a 0.3\% lower loss than Lloyd on
+    average, but is lower in only about half the replicates. In 42\% the two reach the same
+    solution. In the others they stop at different local optima: \texttt{EMeans} is better by
+    over 1\% in 29\% and worse in 16\%.
+  \item Turning revival off changed nothing in the base scenario and gave identical results at
+    \(d = 2\), where revival is off by default (a sanity check).
+  \item \textbf{Caveat.} With all 10 cores, \texttt{KMeans} becomes 3 times faster, while
+    \texttt{EMeans}, which makes many small matrix products, does not; the base speed-up drops to
+    about \(1.3\)--\(1.4\times\) (\texttt{make multicore}). The one-thread numbers compare algorithms, not ready-made libraries.
+\end{itemize}
+
+\section*{Lessons learned}
+
+\begin{itemize}
+  \item \textbf{The paper is not the specification.} Nine differences from the code, and a
+    translation-dependence problem, only appeared when reading the source line by line.
+  \item \textbf{Exact tests beat ``statistically similar'' ones.} Reproducing FAISS's random
+    streams turned a loose comparison into an exact replay, which then protected every later
+    change.
+  \item \textbf{Measure the whole program, not one function.} A sparse matrix was 4.5 times
+    faster for a single large batch but slowest in a full fit on small data, where the batch-size
+    law creates about 800 tiny batches.
+  \item \textbf{Speed-ups can introduce bugs.} The faster distance formula
+    \(\|x\|^2 - 2x\cdot c + \|c\|^2\) loses precision far from the origin: in float32, 1.2\% of
+    \texttt{predict} labels were wrong for data offset by 1000. A test caught it; shifting by the
+    centers' mean fixed it.
+  \item \textbf{One seed proves nothing.} An early single-seed run suggested 5 epochs were worse
+    than 2; ten seeds showed it was noise. This led to the paired design and to choosing the
+    number of replicates from a target Monte Carlo SE.
+  \item \textbf{How the course changed the approach}: correctness before speed (reference
+    implementation, tagged baseline), profiling before optimizing, and treating the benchmark as
+    an experiment with a written design, rather than a few timing runs.
+\end{itemize}
+
+\end{document}
