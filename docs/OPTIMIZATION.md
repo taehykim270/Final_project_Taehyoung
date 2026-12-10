@@ -1,6 +1,7 @@
 # Optimization
 
-Starting point: git tag `baseline`, documented in [BASELINE.md](BASELINE.md). Same machine and
+Starting point: git tag `baseline`, documented in [BASELINE.md](BASELINE.md). End point: git
+tag `optimized`. Same machine and
 setup (one BLAS thread, `n_epochs=5`, median of repeated fits after a warm-up). Each change was
 made alone, timed, and followed by the full test suite. The regression tests are
 `test_vectorized_core_matches_reference` (fast loop vs the literal reference implementation)
@@ -8,7 +9,7 @@ and `test_replays_faiss_numpy_emeans` (exact replay of a FAISS run).
 
 ## Summary
 
-Fit time (`make profile` for the three `n = 100,000` problems):
+Fit time (`make profile` measures every column except `n=1e4, d=16, k=10`):
 
 | step | n=1e4, d=2, k=10 | n=1e4, d=16, k=10 | low-d (1e5, 2, 10) | mid (1e5, 16, 50) | high-d (1e5, 128, 100) |
 |---|---|---|---|---|---|
@@ -46,7 +47,7 @@ dist += c_sq                   # ||c||^2, computed once per call
 
 The temporary is now `(rows, k)` instead of `(rows, k, d)`, capped at 2²² values.
 
-**Impact.** 1.6× (low-d), 3.0× (mid), 6.4× (high-d).
+**Impact.** 1.5× (low-d), 3.0× (mid), 6.4× (high-d).
 
 **Trade-offs.** The expansion subtracts large, nearly equal numbers when points are far from
 the origin. Two consequences, both handled and recorded as D11 in [DECISIONS.md](DECISIONS.md):
@@ -54,10 +55,8 @@ the origin. Two consequences, both handled and recorded as D11 in [DECISIONS.md]
 - `predict` and `score` work on raw data, unlike `fit` (which centers, D9). In float32 with an
   offset of 1000, 1.2% of `predict` labels were wrong. They now shift `X` and the centers by the
   centers' mean first, and a test checks exact labels in that setting.
-- In float32 the rounding differs from the reference, which matters only for near-ties. Right
-  after a revival split, the two children are about `2δ|c|` apart, so such ties are common. The
-  float32 regression test now runs with revival off (exact match); float64 still matches the
-  reference to 1e-10 with revival on.
+- In float32, rounding decides near-ties right after a revival split, so the float32
+  regression test runs with revival off.
 
 ## 2. Batch sums as a one-hot product
 

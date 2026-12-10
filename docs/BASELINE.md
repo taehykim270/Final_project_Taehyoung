@@ -1,7 +1,7 @@
 # Baseline performance
 
-Measured at git tag `baseline`, before any speed work. Reproduce with
-`make profile` (runs `benchmarks/profile_fit.py`).
+Measured on the code at git tag `baseline`, before any speed work, with
+`benchmarks/profile_fit.py` (`make profile`, added in the next commit).
 
 **Setup.** Apple M5 laptop (10 cores, 16 GB, macOS), Python 3.14.7, NumPy 2.5.5, one BLAS
 thread. Gaussian blobs (`k` true clusters, `cluster_std = 2`, centers in `[-10, 10]^d`),

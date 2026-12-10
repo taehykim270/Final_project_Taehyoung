@@ -18,8 +18,9 @@ from threadpoolctl import threadpool_limits
 
 from emeans import EMeans
 
-# (name, n, d, k): low d, middle d, high d.
+# (name, n, d, k): small, low d, middle d, high d.
 PROBLEMS = [
+    ("small", 10_000, 2, 10),
     ("low-d", 100_000, 2, 10),
     ("mid", 100_000, 16, 50),
     ("high-d", 100_000, 128, 100),
