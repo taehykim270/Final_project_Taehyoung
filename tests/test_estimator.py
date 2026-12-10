@@ -20,6 +20,7 @@ def test_sklearn_compatible(estimator, check):
     (dict(n_epochs=0), "n_epochs"),
     (dict(init="kmeans"), "init"),
     (dict(init=np.zeros((3, 2))), "shape"),
+    (dict(n_clusters=2, init=np.full((2, 3), np.nan)), "NaN"),
 ])
 def test_invalid_parameters_raise(params, message):
     X, _ = blobs(n=10, k=2, d=3)

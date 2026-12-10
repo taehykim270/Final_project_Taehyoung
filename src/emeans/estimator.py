@@ -7,7 +7,8 @@ import numpy as np
 from sklearn.base import BaseEstimator, ClusterMixin
 from sklearn.cluster import kmeans_plusplus
 from sklearn.exceptions import ConvergenceWarning
-from sklearn.utils.validation import check_is_fitted, validate_data
+from sklearn.utils.validation import (check_array, check_is_fitted,
+                                      validate_data)
 
 from ._core import emeans_fit
 from ._distance import nearest_centroid
@@ -211,7 +212,8 @@ class EMeans(ClusterMixin, BaseEstimator):
                 f"init must be 'random', 'k-means++' or an array, "
                 f"got {self.init!r}"
             )
-        init = np.asarray(self.init, dtype=Xc.dtype)
+        # check_array rejects NaN, inf and non-2-D input, as KMeans does.
+        init = check_array(self.init, dtype=Xc.dtype)
         if init.shape != (k, d):
             raise ValueError(
                 f"init array must have shape ({k}, {d}), got {init.shape}"
